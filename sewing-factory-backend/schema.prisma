@@ -1,0 +1,245 @@
+// This is your Prisma schema file
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// Authentication & Users
+// ============================================
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      String   @default("MANAGER") // ADMIN, MANAGER, WORKER
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+// ============================================
+// Orders / Production
+// ============================================
+
+model Order {
+  id           String   @id @default(cuid())
+  orderNumber  String   @unique
+  client       String
+  clientPhone  String?
+  clientEmail  String?
+  model        String
+  quantity     Int
+  status       String   @default("CUTTING") // CUTTING, SEWING, QC, PACKING, READY, DELIVERED, CANCELLED
+  progress     Int      @default(0)
+  cost         Float
+  deadline     DateTime
+  completedAt  DateTime?
+  defectRate   Float     @default(0)
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  movements    OrderMovement[]
+
+  @@map("orders")
+}
+
+model OrderMovement {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  workshop  String
+  status    String   // CUTTING, SEWING, QC, PACKING, READY, DELIVERED, CANCELLED
+  enteredAt DateTime @default(now())
+  leftAt    DateTime?
+  notes     String?
+
+  @@map("order_movements")
+}
+
+// ============================================
+// Workshops
+// ============================================
+
+model Workshop {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  capacity    Int
+  currentLoad Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("workshops")
+}
+
+// ============================================
+// Employees
+// ============================================
+
+model Employee {
+  id          String   @id @default(cuid())
+  employeeNum String   @unique
+  firstName   String
+  lastName    String
+  middleName  String?
+  position    String
+  workshop    String
+  phone       String
+  email       String?
+  salary      Float
+  status      String   @default("ACTIVE") // ACTIVE, ON_VACATION, ON_SICK_LEAVE, FIRED
+  hireDate    DateTime
+  fireDate    DateTime?
+  qrCode      String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  attendances Attendance[]
+  ratings     EmployeeRating[]
+
+  @@map("employees")
+}
+
+model Attendance {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime @default(now())
+  checkIn    DateTime?
+  checkOut   DateTime?
+  type       String   // CHECK_IN, CHECK_OUT
+  address    String?
+
+  @@map("attendance")
+}
+
+model EmployeeRating {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime @default(now())
+  efficiency Float
+  quality    Float
+  speed      Float
+  notes      String?
+
+  @@map("employee_ratings")
+}
+
+// ============================================
+// Finances
+// ============================================
+
+model FinanceTransaction {
+  id          String   @id @default(cuid())
+  transactionNumber String @unique
+  type        String   // INCOME, EXPENSE
+  category    String
+  description String
+  amount      Float
+  status      String   @default("PENDING") // PENDING, COMPLETED, CANCELLED
+  date        DateTime @default(now())
+  dueDate     DateTime?
+  orderId     String?
+  invoiceFile String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdBy   String?
+
+  @@map("finance_transactions")
+}
+
+model Budget {
+  id          String   @id @default(cuid())
+  name        String
+  category    String
+  planned     Float
+  spent       Float    @default(0)
+  year        Int
+  month       Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("budgets")
+}
+
+// ============================================
+// QR Codes
+// ============================================
+
+model QRCode {
+  id         String   @id @default(cuid())
+  code       String   @unique
+  type       String   // EMPLOYEE, ORDER, MATERIAL, WORKSHOP
+  entityId   String?
+  entityType String?
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime?
+  isActive   Boolean  @default(true)
+  scans      Int      @default(0)
+
+  scansHistory  QRScan[]
+
+  @@map("qr_codes")
+}
+
+model QRScan {
+  id       String  @id @default(cuid())
+  qrCodeId String?
+  qrCode   QRCode? @relation(fields: [qrCodeId], references: [id], onDelete: SetNull)
+  code     String
+  action   String?
+  device   String?
+  location String?
+  scannedAt DateTime @default(now())
+
+  @@map("qr_scans")
+}
+
+// ============================================
+// Materials (Inventory)
+// ============================================
+
+model Material {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  category    String
+  unit        String
+  quantity    Float
+  pricePerUnit Float
+  minQuantity Float
+  supplier    String
+  status      String   @default("AVAILABLE") // AVAILABLE, LOW_STOCK, OUT_OF_STOCK, DAMAGED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  movements MaterialMovement[]
+
+  @@map("materials")
+}
+
+model MaterialMovement {
+  id         String   @id @default(cuid())
+  materialId String
+  material   Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  type       String   // INCOMING, OUTGOING, RETURNED
+  quantity   Float
+  price      Float?
+  date       DateTime @default(now())
+  notes      String?
+
+  @@map("material_movements")
+}
